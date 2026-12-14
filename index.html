@@ -302,13 +302,21 @@ const LS_KEY = "oet-listening-errorlog-v1";
 let entries = [];   // entry オブジェクトの配列
 
 function loadEntries() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(LS_KEY));
-    if (Array.isArray(saved)) entries = saved;
-  } catch (e) { entries = []; }
+  let raw = null, saved = null;
+  try { raw = localStorage.getItem(LS_KEY); } catch (e) { entries = []; return; }
+  try { saved = JSON.parse(raw); } catch (e) { saved = null; }
+  if (Array.isArray(saved)) { entries = saved; return; }
+  entries = [];
+  // 読めない記録で空のまま始めると、次の1件で全記録が上書きされる。元の文字列を退避して知らせる（2026-12-14）
+  if (raw != null) {
+    try { localStorage.setItem(LS_KEY + ".broken-" + Date.now(), raw); } catch (e) {}
+    setTimeout(() => { try { alert("保存データが読めなかったので、空の状態で始めました。元のデータはこの端末内に別名で退避してあります。（" + LS_KEY + ".broken-…）設定のバックアップから戻してください。"); } catch (e) {} }, 0);
+  }
 }
+// 保存に失敗したら false を返し、画面に出す（以前は失敗しても「追加しました ✓」と出ていた）
 function saveEntries() {
-  localStorage.setItem(LS_KEY, JSON.stringify(entries));
+  try { localStorage.setItem(LS_KEY, JSON.stringify(entries)); return true; }
+  catch (e) { try { alert("保存できませんでした（端末の空き容量やプライベートモードを確認してください）。今の記録は書き出しで控えてください。"); } catch (_) {} return false; }
 }
 
 /* ===== 日付ユーティリティ ===== */
