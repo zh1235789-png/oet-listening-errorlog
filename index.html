@@ -300,6 +300,7 @@ const catByKey = k => CATEGORIES.find(c => c.key === k) || CATEGORIES[0];
 /* ===== localStorage（既存アプリと同方針） ===== */
 const LS_KEY = "oet-listening-errorlog-v1";
 let entries = [];   // entry オブジェクトの配列
+let saveBlocked = false;   // 読めないデータを退避できなかったときは上書きしない
 
 function loadEntries() {
   let raw = null, saved = null;
@@ -309,12 +310,13 @@ function loadEntries() {
   entries = [];
   // 読めない記録で空のまま始めると、次の1件で全記録が上書きされる。元の文字列を退避して知らせる（2026-12-14）
   if (raw != null) {
-    try { localStorage.setItem(LS_KEY + ".broken-" + Date.now(), raw); } catch (e) {}
+    try { localStorage.setItem(LS_KEY + ".broken-" + Date.now(), raw); } catch (e) { saveBlocked = true; setTimeout(() => { try { alert("保存を止めています（元のデータを退避できなかったので、上書きすると失われます）。端末の空き容量を空けてからアプリを開き直してください。"); } catch (_) {} }, 0); return; }
     setTimeout(() => { try { alert("保存データが読めなかったので、空の状態で始めました。元のデータはこの端末内に別名で退避してあります。（" + LS_KEY + ".broken-…）設定のバックアップから戻してください。"); } catch (e) {} }, 0);
   }
 }
 // 保存に失敗したら false を返し、画面に出す（以前は失敗しても「追加しました ✓」と出ていた）
 function saveEntries() {
+  if (saveBlocked) { try { alert("保存を止めています（元のデータを退避できなかったので、上書きすると失われます）。端末の空き容量を空けてからアプリを開き直してください。"); } catch (_) {} return false; }
   try { localStorage.setItem(LS_KEY, JSON.stringify(entries)); return true; }
   catch (e) { try { alert("保存できませんでした（端末の空き容量やプライベートモードを確認してください）。今の記録は書き出しで控えてください。"); } catch (_) {} return false; }
 }
@@ -441,18 +443,19 @@ function saveFromForm() {
     return;
   }
 
+  const wasEdit = !!editingId;
   if (editingId) {
     const e = entries.find(x => x.id === editingId);
     if (e) Object.assign(e, { date, source, heard, answer, correct, category: pickedCat, note });
-    toast("更新しました ✓");
   } else {
     entries.push({
       id: (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(36).slice(2)),
       date, source, heard, answer, correct, category: pickedCat, note
     });
-    toast("追加しました ✓");
   }
-  saveEntries();
+  // 保存できたときだけ完了を出してフォームを空にする（失敗したら入力を残す。Codex指摘）
+  if (!saveEntries()) return;
+  toast(wasEdit ? "更新しました ✓" : "追加しました ✓");
   resetForm();
   renderAll();
 }
